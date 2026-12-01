@@ -362,3 +362,32 @@ document.addEventListener("pointerdown", () => { if (wake.on && ((!wake.lock || 
   if (typeof hideQuickPal === "function") { const hq = hideQuickPal; hideQuickPal = function () { if (inPicker()) return; return hq.apply(this, arguments); }; }
   document.addEventListener("keydown", (e) => { if (box && e.key === "Escape") { box.remove(); box = null; } });
 }
+
+/* ---------- the Search / Favorites / Review panel sits below the toolbar on wide screens, so the toolbar stays usable ---------- */
+{
+  const panel = $("panel"), stage = $("stage");
+  const fit = () => {
+    if (panel.hidden) return;
+    const wide = window.innerWidth >= 1000 && !document.body.classList.contains("fullscreen");
+    const top = wide ? Math.max(0, Math.round(stage.getBoundingClientRect().top)) : 0;
+    panel.style.top = top ? top + "px" : "";
+    panel.style.paddingTop = top ? "0px" : "";
+    panel.style.borderTop = top ? "1px solid var(--line)" : "";
+  };
+  const op = openPanel;
+  openPanel = function () { const r = op.apply(this, arguments); fit(); requestAnimationFrame(fit); return r; };
+  window.addEventListener("resize", fit);
+  new ResizeObserver(fit).observe(stage);
+  new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+}
+
+/* ---------- narrow windows (a computer window snapped to half the screen): the top row tightens up and never hides Share or Settings ---------- */
+{
+  const css = document.createElement("style");
+  css.textContent =
+    ".row1 { overflow-x: auto; scrollbar-width: none; }\n.row1::-webkit-scrollbar { display: none; }\n" +
+    ".row1 > * { flex-shrink: 0; }\n.row1 .doc-title { flex-shrink: 1; }\n" +
+    "@media (max-width: 720px) { .row1 { gap: 4px; } .row1 .sep { display: none; } #viewBtn .lbl, #viewBtn span:not(.chev) { display: none; } #viewBtn { padding: 0 8px; } }\n" +
+    "@media (max-width: 480px) { .row1 .icon-btn { min-width: 36px; } .pageno-menu { padding: 0 4px 0 6px; } }\n";
+  document.head.appendChild(css);
+}
