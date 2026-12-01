@@ -257,3 +257,108 @@ document.addEventListener("pointerdown", () => { if (wake.on && ((!wake.lock || 
   };
   if (wake.on) wakeHold();
 }
+
+/* ---------- custom colours: Margin's own picker (the hidden system picker doesn't open on iPad) ---------- */
+{
+  const css = document.createElement("style");
+  css.textContent =
+    ".cpick-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(15, 20, 30, .28); display: grid; place-items: center; padding: 16px; touch-action: none; }\n" +
+    ".cpick { width: min(320px, 100%); box-sizing: border-box; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.3); padding: 14px; display: flex; flex-direction: column; gap: 12px; -webkit-user-select: none; user-select: none; }\n" +
+    ".cpick h3 { margin: 0; font: 600 16px var(--f-ui); }\n" +
+    ".cpick-sv { position: relative; height: 170px; border-radius: 12px; touch-action: none; cursor: crosshair; background-image: linear-gradient(0deg, #000, transparent), linear-gradient(90deg, #fff, transparent); }\n" +
+    ".cpick-hue { position: relative; height: 26px; border-radius: 13px; touch-action: none; cursor: pointer; background: linear-gradient(90deg, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); }\n" +
+    ".cpick-knob { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.3); box-sizing: border-box; pointer-events: none; }\n" +
+    ".cpick-hue .cpick-knob { top: 50%; }\n" +
+    ".cpick-row { display: flex; align-items: center; gap: 10px; }\n" +
+    ".cpick-prev { width: 44px; height: 44px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px var(--line); overflow: hidden; display: flex; }\n" +
+    ".cpick-prev i { flex: 1; }\n" +
+    ".cpick-hex { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--fg); padding: 0 10px; font: 16px ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; -webkit-user-select: text; user-select: text; }\n" +
+    ".cpick-quick { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }\n" +
+    ".cpick-quick button { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--bar); box-shadow: 0 0 0 1px var(--line); padding: 0; cursor: pointer; }\n" +
+    ".cpick-btns { display: flex; gap: 8px; justify-content: flex-end; }\n" +
+    ".cpick-btns .btn { height: 40px; }\n";
+  document.head.appendChild(css);
+  const QUICK = ["#000000", "#5b6676", "#9aa3b0", "#ffffff", "#7a4a2a", "#e11d48", "#f97316", "#facc15",
+    "#84cc16", "#16a34a", "#14b8a6", "#0ea5e9", "#2563eb", "#7c3aed", "#c026d3", "#ec4899"];
+  const hsv2hex = (h, s, v) => {
+    const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+  };
+  const hex2hsv = (hex) => {
+    const n = parseInt(toHex6(hex).slice(1), 16), r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx];
+  };
+  let box = null;
+  pickColor = function (initial, done) {
+    if (box) box.remove();
+    const start = toHex6(initial);
+    let [h, s, v] = hex2hsv(start);
+    box = document.createElement("div");
+    box.className = "cpick-scrim";
+    box.innerHTML = '<div class="cpick" role="dialog" aria-label="Custom colour">' +
+      '<h3>Custom colour</h3>' +
+      '<div class="cpick-sv" aria-label="Shade"><span class="cpick-knob"></span></div>' +
+      '<div class="cpick-hue" aria-label="Colour"><span class="cpick-knob"></span></div>' +
+      '<div class="cpick-quick"></div>' +
+      '<div class="cpick-row"><span class="cpick-prev" title="Before and after"><i></i><i></i></span>' +
+      '<input class="cpick-hex" maxlength="7" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Colour code"></div>' +
+      '<div class="cpick-btns"><button type="button" class="btn" data-a="cancel">Cancel</button><button type="button" class="btn primary" data-a="ok">Use colour</button></div></div>';
+    document.body.appendChild(box);
+    const sv = box.querySelector(".cpick-sv"), hue = box.querySelector(".cpick-hue");
+    const svK = sv.firstChild, hueK = hue.firstChild, hexIn = box.querySelector(".cpick-hex");
+    const [oldI, newI] = box.querySelectorAll(".cpick-prev i");
+    oldI.style.background = start;
+    const show = (fromHex) => {
+      const c = hsv2hex(h, s, v);
+      sv.style.backgroundColor = hsv2hex(h, 1, 1);
+      svK.style.left = (s * 100) + "%"; svK.style.top = ((1 - v) * 100) + "%"; svK.style.background = c;
+      hueK.style.left = (h / 360 * 100) + "%"; hueK.style.background = hsv2hex(h, 1, 1);
+      newI.style.background = c;
+      if (!fromHex) hexIn.value = c.toUpperCase();
+    };
+    const quick = box.querySelector(".cpick-quick");
+    for (const c of QUICK) {
+      const b = document.createElement("button"); b.type = "button"; b.style.background = c; b.setAttribute("aria-label", c);
+      b.onclick = () => { [h, s, v] = hex2hsv(c); show(); };
+      quick.appendChild(b);
+    }
+    /* drag on the shade square or the colour bar */
+    const drag = (el, move) => {
+      el.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+        const go = (ev) => { const r = el.getBoundingClientRect(); move(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))); show(); };
+        go(e);
+        const mv = (ev) => { if (ev.pointerId === e.pointerId) go(ev); };
+        const up = (ev) => { if (ev.pointerId !== e.pointerId) return; el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
+        el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+      });
+    };
+    drag(sv, (x, y) => { s = x; v = 1 - y; });
+    drag(hue, (x) => { h = Math.min(359.9, x * 360); });
+    hexIn.addEventListener("input", () => {
+      let t = hexIn.value.trim(); if (t && t[0] !== "#") t = "#" + t;
+      if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(t)) { [h, s, v] = hex2hsv(t); show(true); }
+    });
+    hexIn.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); });
+    const finish = (ok) => {
+      const c = hsv2hex(h, s, v);
+      box.remove(); box = null;
+      if (ok) done(c);
+    };
+    box.addEventListener("click", (e) => {
+      if (e.target === box) { finish(false); return; }
+      const a = e.target.closest("[data-a]"); if (a) finish(a.dataset.a === "ok");
+    });
+    show();
+  };
+  /* taps inside the picker don't close the tool panel or menu it was opened from */
+  const inPicker = () => { const e = window.event; return !!(box && e && e.target && box.contains(e.target)); };
+  const htp = hideToolPop; hideToolPop = function () { if (inPicker()) return; return htp.apply(this, arguments); };
+  const hp = hidePop; hidePop = function () { if (inPicker()) return; return hp.apply(this, arguments); };
+  if (typeof hideQuickPal === "function") { const hq = hideQuickPal; hideQuickPal = function () { if (inPicker()) return; return hq.apply(this, arguments); }; }
+  document.addEventListener("keydown", (e) => { if (box && e.key === "Escape") { box.remove(); box = null; } });
+}
